@@ -1,7 +1,7 @@
-// The lantern bridge at dusk. Everything here is painted behind the fighters
-// in low-contrast indigo so their warm and cool silhouettes stay dominant.
+// Aurora Foundry: a floating astronomical smithy at dawn. Quiet indigo layers,
+// a monumental eclipse and a copper arena leave the two fighter colours clear.
 
-import { VIEW } from './config.js';
+import { COLORS, VIEW } from './config.js';
 
 const DECK = VIEW.ground;
 
@@ -13,150 +13,130 @@ function glow(ctx, x, y, radius, color) {
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 }
 
-function lantern(ctx, x, y, size, tint) {
-  glow(ctx, x, y, size * 5, 'rgba(255,166,75,0.20)');
-  ctx.strokeStyle = '#4c3a30';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(x, y - size * 3.4); ctx.lineTo(x, y - size); ctx.stroke();
-  ctx.fillStyle = tint;
-  ctx.beginPath();
-  ctx.ellipse(x, y, size, size * 1.35, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(40,21,18,0.85)';
-  ctx.fillRect(x - size * 0.9, y - size * 1.42, size * 1.8, 4);
-  ctx.fillRect(x - size * 0.9, y + size * 1.22, size * 1.8, 4);
-  ctx.fillStyle = 'rgba(255,245,215,0.65)';
-  ctx.fillRect(x - size * 0.2, y - size * 0.5, size * 0.25, size);
+function ridge(ctx, points, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(0, VIEW.height); ctx.lineTo(0, points[0][1]);
+  for (const [x, y] of points) ctx.lineTo(x, y);
+  ctx.lineTo(VIEW.width, VIEW.height); ctx.closePath(); ctx.fill();
 }
 
-function pagoda(ctx, x, baseY, scale) {
-  ctx.save();
-  ctx.translate(x, baseY);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = '#111b2f';
-  for (let level = 0; level < 4; level++) {
-    const w = 74 - level * 11;
-    const y = -level * 46;
-    ctx.fillRect(-w * 0.32, y - 34, w * 0.64, 34);
-    ctx.beginPath();
-    ctx.moveTo(-w, y - 34);
-    ctx.lineTo(-w * 0.45, y - 50);
-    ctx.lineTo(w * 0.45, y - 50);
-    ctx.lineTo(w, y - 34);
-    ctx.lineTo(w * 0.7, y - 29);
-    ctx.lineTo(-w * 0.7, y - 29);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,190,110,0.32)';
-    ctx.fillRect(-7, y - 26, 14, 14);
-    ctx.fillStyle = '#111b2f';
-  }
+function spire(ctx, x, base, height, width, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(x, base - height); ctx.lineTo(x + width / 2, base); ctx.lineTo(x - width / 2, base); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(183,217,255,0.15)';
+  ctx.beginPath(); ctx.moveTo(x, base - height); ctx.lineTo(x, base); ctx.lineTo(x - width / 2, base); ctx.closePath(); ctx.fill();
+  ctx.fillRect(x - 2, base - height * 0.56, 4, Math.max(8, height * 0.12));
+}
+
+function crystal(ctx, x, y, size, color, rotation = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rotation);
+  const gradient = ctx.createLinearGradient(-size, -size, size, size);
+  gradient.addColorStop(0, color); gradient.addColorStop(1, 'rgba(34,55,90,0.2)');
+  ctx.fillStyle = gradient;
+  ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(size * 0.62, 0); ctx.lineTo(0, size); ctx.lineTo(-size * 0.62, 0); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(220,239,255,0.3)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.restore();
 }
 
-function ridge(ctx, points, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, VIEW.height);
-  ctx.lineTo(0, points[0][1]);
-  for (const [x, y] of points) ctx.lineTo(x, y);
-  ctx.lineTo(VIEW.width, VIEW.height);
-  ctx.closePath();
-  ctx.fill();
+function paintStaticStage(ctx, time) {
+  const sky = ctx.createLinearGradient(0, 0, 0, DECK);
+  sky.addColorStop(0, '#0b1227'); sky.addColorStop(0.5, '#1d2947'); sky.addColorStop(1, '#4a3b58');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+
+  // Layered aurora ribbons: luminous but never as bright as the fighters.
+  for (let band = 0; band < 3; band++) {
+    ctx.save();
+    ctx.globalAlpha = 0.11 - band * 0.018;
+    ctx.strokeStyle = band === 1 ? COLORS.sol : COLORS.nyx;
+    ctx.lineWidth = 64 - band * 13;
+    ctx.beginPath(); ctx.moveTo(-80, 195 + band * 36);
+    ctx.bezierCurveTo(270, 85 + Math.sin(time * 0.004) * 15, 420, 305, 710, 162 + band * 22);
+    ctx.bezierCurveTo(940, 55, 1100, 200, 1370, 105 + band * 30); ctx.stroke();
+    ctx.restore();
+  }
+
+  for (let i = 0; i < 72; i++) {
+    const x = (i * 181 + 37) % VIEW.width;
+    const y = 132 + (i * 83) % 280;
+    const pulse = 0.2 + (Math.sin(time * 0.025 + i * 2.1) + 1) * 0.19;
+    ctx.fillStyle = `rgba(224,237,255,${pulse})`;
+    const size = i % 11 === 0 ? 3 : 1.5;
+    ctx.fillRect(x, y, size, size);
+  }
+
+  // The eclipse is the stage's single monumental silhouette.
+  glow(ctx, 640, 324, 265, 'rgba(255,194,125,0.13)');
+  ctx.save(); ctx.translate(640, 324);
+  ctx.rotate(time * 0.00025);
+  ctx.strokeStyle = 'rgba(255,208,146,0.17)'; ctx.lineWidth = 2;
+  for (let r = 190; r <= 230; r += 20) { ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); }
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * 232, Math.sin(a) * 232); ctx.lineTo(Math.cos(a) * (i % 3 ? 238 : 247), Math.sin(a) * (i % 3 ? 238 : 247)); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#111b30';
+  ctx.beginPath(); ctx.arc(640, 324, 171, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffd196'; ctx.lineWidth = 7; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,242,210,0.38)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(640, 324, 163, Math.PI * 1.08, Math.PI * 1.86); ctx.stroke();
+  glow(ctx, 640, 318, 148, 'rgba(97,84,151,0.16)');
+
+  ridge(ctx, [[0,430],[90,397],[183,420],[296,365],[410,418],[520,385],[640,423],[765,377],[889,420],[1004,372],[1130,421],[1280,389]], '#202b47');
+  for (const [x,h,w] of [[74,134,62],[186,95,44],[317,153,54],[442,92,45],[836,107,50],[958,152,55],[1080,97,45],[1195,141,63]]) spire(ctx, x, 473, h, w, '#18243c');
+  ridge(ctx, [[0,491],[130,456],[273,489],[439,448],[601,491],[766,450],[923,485],[1103,450],[1280,487]], '#142139');
+
+  // Floating foundry shards frame the arena without crossing the hitboxes.
+  for (let i = 0; i < 9; i++) {
+    const x = 72 + i * 144;
+    const y = 383 + Math.sin(i * 1.7) * 39 + Math.sin(time * 0.012 + i) * 5;
+    crystal(ctx, x, y, 12 + (i % 3) * 6, i % 2 ? '#68c7c2' : '#c793a6', i * 0.7);
+  }
+
+  // Distant copper arc and machinery establish a complete original location.
+  ctx.strokeStyle = 'rgba(214,151,102,0.21)'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.ellipse(640, 565, 535, 78, 0, Math.PI, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(159,195,210,0.13)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(640, 565, 512, 64, 0, Math.PI, Math.PI * 2); ctx.stroke();
+  for (let x = 42; x < VIEW.width; x += 118) {
+    ctx.fillStyle = '#1c2941'; ctx.fillRect(x, 513, 12, 73);
+    ctx.fillStyle = 'rgba(255,193,119,0.24)'; ctx.fillRect(x + 3, 519, 3, 46);
+  }
+  ctx.strokeStyle = '#26334b'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(0, 510); ctx.lineTo(VIEW.width, 510); ctx.stroke();
+
+  // The combat deck has a bright leading edge and perspective seams.
+  const deck = ctx.createLinearGradient(0, DECK - 16, 0, VIEW.height);
+  deck.addColorStop(0, '#4b4359'); deck.addColorStop(0.16, '#2b2c43'); deck.addColorStop(1, '#10192c');
+  ctx.fillStyle = deck; ctx.fillRect(0, DECK - 15, VIEW.width, VIEW.height - DECK + 15);
+  ctx.fillStyle = '#d29a78'; ctx.fillRect(0, DECK - 15, VIEW.width, 4);
+  ctx.fillStyle = '#8a6171'; ctx.fillRect(0, DECK - 8, VIEW.width, 2);
+  ctx.strokeStyle = 'rgba(210,190,185,0.09)'; ctx.lineWidth = 2;
+  for (let x = -160; x < 1440; x += 124) {
+    ctx.beginPath(); ctx.moveTo(640 + (x - 640) * 0.72, DECK - 8); ctx.lineTo(x, VIEW.height); ctx.stroke();
+  }
+  for (const y of [623, 674]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(VIEW.width, y); ctx.stroke(); }
+  glow(ctx, 640, DECK - 10, 420, 'rgba(255,170,126,0.1)');
+
+  // Understage lights make the floating arena read at a glance.
+  for (const x of [165, 1115]) {
+    glow(ctx, x, 592, 82, x < 640 ? 'rgba(255,112,95,0.19)' : 'rgba(102,224,204,0.18)');
+    ctx.fillStyle = x < 640 ? COLORS.sol : COLORS.nyx;
+    ctx.fillRect(x - 27, 586, 54, 4);
+  }
 }
 
+// The foundry is painted once and blitted each frame. This keeps the fixed
+// combat clock responsive in software rendering as well as GPU-accelerated Chrome.
+let stageCache = null;
 export function drawStage(ctx, time) {
-  const sky = ctx.createLinearGradient(0, 0, 0, DECK);
-  sky.addColorStop(0, '#070c1b');
-  sky.addColorStop(0.48, '#14213c');
-  sky.addColorStop(1, '#2b2b42');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-
-  for (let i = 0; i < 46; i++) {
-    const x = (i * 173 + 61) % VIEW.width;
-    const y = 28 + (i * 97) % 260;
-    const twinkle = 0.35 + 0.35 * Math.sin(time * 0.02 + i);
-    ctx.fillStyle = `rgba(215,232,255,${twinkle})`;
-    ctx.fillRect(x, y, i % 7 === 0 ? 3 : 2, i % 7 === 0 ? 3 : 2);
+  if (!stageCache) {
+    stageCache = document.createElement('canvas');
+    stageCache.width = VIEW.width; stageCache.height = VIEW.height;
+    paintStaticStage(stageCache.getContext('2d'), 0);
   }
-
-  glow(ctx, 1036, 132, 150, 'rgba(178,199,228,0.14)');
-  ctx.fillStyle = '#d9e4ee';
-  ctx.beginPath(); ctx.arc(1036, 132, 46, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#14213c';
-  ctx.beginPath(); ctx.arc(1054, 118, 42, 0, Math.PI * 2); ctx.fill();
-
-  ridge(ctx, [[0, 418], [105, 382], [224, 407], [348, 352], [476, 400], [620, 358], [790, 404], [920, 366], [1090, 413], [1280, 378]], '#1b2740');
-  pagoda(ctx, 146, 430, 0.72);
-  pagoda(ctx, 1162, 424, 0.62);
-  ridge(ctx, [[0, 486], [180, 464], [370, 492], [540, 456], [740, 486], [935, 462], [1130, 490], [1280, 462]], '#18233a');
-
-  // Lantern strings: small enough to be atmosphere, never competition for the HUD.
-  for (let i = 0; i < 9; i++) {
-    const x = 92 + i * 138;
-    const y = 246 + Math.sin(i * 0.9) * 18;
-    lantern(ctx, x, y, i % 3 === 0 ? 10 : 7, i % 2 ? '#ffb86a' : '#ffd08a');
-  }
-  ctx.strokeStyle = 'rgba(210,180,140,0.22)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 235);
-  for (let x = 0; x <= VIEW.width; x += 40) ctx.lineTo(x, 248 + Math.sin(x * 0.011) * 10);
-  ctx.stroke();
-
-  // A second, nearer string lights the middle of the arena without stealing the fighters' colours.
-  for (let i = 0; i < 5; i++) {
-    const x = 380 + i * 130;
-    lantern(ctx, x, 344 + Math.sin(i * 1.3) * 12, 6, '#ffc984');
-  }
-  ctx.strokeStyle = 'rgba(210,180,140,0.16)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(300, 332); ctx.lineTo(980, 340); ctx.stroke();
-  glow(ctx, 640, 470, 340, 'rgba(255,154,64,0.10)');
-  ctx.strokeStyle = 'rgba(243,207,131,0.09)';
-  ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(640, 520, 300, 58, 0, 0, Math.PI * 2); ctx.stroke();
-  for (let i = 0; i < 8; i++) {
-    const angle = i * Math.PI / 4;
-    ctx.beginPath();
-    ctx.moveTo(640 + Math.cos(angle) * 255, 520 + Math.sin(angle) * 49);
-    ctx.lineTo(640 + Math.cos(angle) * 292, 520 + Math.sin(angle) * 56);
-    ctx.stroke();
-  }
-  // Far railing.
-  ctx.strokeStyle = '#2a3550';
-  ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(0, 518); ctx.lineTo(VIEW.width, 518); ctx.stroke();
-  for (let x = 24; x < VIEW.width; x += 92) {
-    ctx.fillStyle = '#222e45';
-    ctx.fillRect(x, 510, 12, 86);
-    ctx.fillStyle = 'rgba(255,206,140,0.09)';
-    ctx.fillRect(x + 2, 520, 3, 60);
-  }
-
-  // Water beneath the bridge.
-  const water = ctx.createLinearGradient(0, 596, 0, VIEW.height);
-  water.addColorStop(0, '#142237');
-  water.addColorStop(1, '#070d1b');
-  ctx.fillStyle = water;
-  ctx.fillRect(0, 596, VIEW.width, VIEW.height - 596);
-  for (let i = 0; i < 36; i++) {
-    const x = (i * 97) % VIEW.width;
-    const y = 608 + (i * 31) % 104;
-    const shimmer = 0.05 + 0.05 * Math.sin(time * 0.05 + i);
-    ctx.fillStyle = `rgba(255,188,110,${shimmer})`;
-    ctx.fillRect(x, y, 24 + (i % 5) * 12, 2);
-  }
-
-  // Deck planks, lit warmly at the centre where the duel happens.
-  ctx.fillStyle = '#3d3340';
-  ctx.fillRect(0, DECK - 12, VIEW.width, 24);
-  ctx.fillStyle = '#54433f';
-  for (let x = 0; x < VIEW.width; x += 58) ctx.fillRect(x + 2, DECK - 12, 54, 20);
-  ctx.fillStyle = '#8e6b55';
-  ctx.fillRect(0, DECK - 12, VIEW.width, 3);
-  ctx.fillStyle = '#191827';
-  ctx.fillRect(0, DECK + 10, VIEW.width, 5);
-  glow(ctx, 640, DECK - 4, 300, 'rgba(255,152,70,0.09)');
+  ctx.drawImage(stageCache, 0, 0);
+  const pulse = 0.035 + (Math.sin(time * 0.025) + 1) * 0.018;
+  ctx.fillStyle = `rgba(216,184,255,${pulse})`;
+  ctx.fillRect(488, 171, 304, 2);
 }
