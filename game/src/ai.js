@@ -1,31 +1,34 @@
-// Optional Foundry Spirit: a spacing-based sparring partner that guards startup,
-// pokes at range, jumps occasionally and saves full flux for a readable super.
+// A modest sparring opponent: closes distance, respects an incoming strike,
+// sometimes throws the low attack, and saves meter for Ember at long range.
 
-export class SparringBrain {
-  constructor() { this.cooldown = 0; this.guardUntil = 0; this.tick = 0; this.seed = 98173; }
-  random() { this.seed = (this.seed * 1103515245 + 12345) >>> 0; return this.seed / 4294967296; }
+export function cpuCommand(self, opponent, frame) {
+  const gap = Math.abs(opponent.x - self.x);
+  const toward = opponent.x < self.x ? -1 : 1;
+  const tick = (frame + self.index * 17) % 97;
+  const command = { direction: 0, down: false, jump: false, attack: null };
 
-  decide(self, foe) {
-    this.tick += 1; if (this.cooldown > 0) this.cooldown -= 1;
-    const input = { left: false, right: false, jump: false, guard: false, jab: false, heavy: false, rush: false, counter: false, air: false };
-    if (!self.alive || !foe.alive) return input;
-    const distance = foe.x - self.x; const gap = Math.abs(distance);
-    const toward = distance > 0 ? 'right' : 'left'; const away = distance > 0 ? 'left' : 'right';
-    const threat = foe.attack && gap < 245 && foe.facing === Math.sign(distance);
-    if (threat && this.tick >= this.guardUntil && this.random() < 0.72) {
-      this.guardUntil = this.tick + 24; input.guard = true;
-      if (gap < 94 && this.random() < 0.28) input.counter = true;
-      return input;
-    }
-    if (this.tick < this.guardUntil) { input.guard = true; return input; }
-    if (gap > 185) input[toward] = true;
-    else if (gap < 92 && this.random() < 0.35) input[away] = true;
-    else if (gap > 145 && this.random() < 0.42) input[toward] = true;
-    if (this.cooldown > 0 || self.busy) return input;
-    if (self.meter >= 100 && gap < 250 && this.random() < 0.035) { input.rush = true; this.cooldown = 65; }
-    else if (gap < 156 && this.random() < 0.055) { input.heavy = true; this.cooldown = 37; }
-    else if (gap < 100 && this.random() < 0.12) { input.jab = true; this.cooldown = 18; }
-    else if (gap > 170 && this.random() < 0.012 && self.grounded) input.jump = true;
-    return input;
+  const incoming = opponent.attack && opponent.attack.frame >= 2 && gap < 190;
+  if (incoming && tick < 46) {
+    command.direction = -toward;
+    command.down = tick < 18;
+    return command;
   }
+  if (gap > 300) {
+    command.direction = toward;
+    if (self.meter >= 35 && tick === 12) command.attack = 'ember';
+    return command;
+  }
+  if (gap > 120) {
+    command.direction = toward;
+    if (tick % 41 === 0) command.attack = 'crush';
+    return command;
+  }
+  if (tick % 23 === 0) command.attack = 'sweep';
+  else if (tick % 13 === 0) command.attack = 'snap';
+  else if (tick % 37 === 0) command.attack = 'crush';
+  else if (tick % 53 === 0) {
+    command.direction = -toward;
+    command.down = true;
+  }
+  return command;
 }

@@ -1,46 +1,80 @@
-// Four genuine in-game poses for browser screenshots. Only initial state is set;
-// the ordinary stage, fighter, combat and HUD renderers draw every pixel.
+// Four fixed, genuine in-game states used to take the submission screenshots.
+// Only fighter positions and states are seeded; the ordinary renderer draws
+// every pixel of the stage, fighters, effects and HUD.
 
-import { MOVES, VIEW } from './config.js';
+import { MOVES } from './config.js';
 
 export function prepareShot(match, name) {
-  match.time = 900; match.chart = false; match.scene = 'fight'; match.combat.shake = 0;
-  match.fighters[0].reset(552, 74, 100); match.fighters[1].reset(736, 51, 72);
-  match.fighters[0].roundsWon = 1; match.fighters[1].roundsWon = 0;
-  match.fighters[0].facing = 1; match.fighters[1].facing = -1;
-  match.round = 2; match.timeFrames = 14 * 60;
+  match.shotMode = true;
+  match.scene = name === 'victory' ? 'matchEnd' : 'fight';
+  match.phase = 'fight';
+  match.round = 2;
+  match.timeFrames = 26 * 60;
+  match.combat.reset();
+  const [a, b] = match.fighters;
+  a.reset(548, 78, 64);
+  b.reset(706, 64, 52);
+  a.roundsWon = 1;
+  b.roundsWon = 0;
+  a.facing = 1;
+  b.facing = -1;
 
   if (name === 'duel') {
-    match.fighters[0].attack = { id: 'heavy', frame: 14, connected: true };
-    match.fighters[0].state = 'attack';
-    match.fighters[1].state = 'hit'; match.fighters[1].stun = 16; match.fighters[1].flash = 5;
-    match.fighters[1].knockdown = 20;
-    match.combat.onHit(match.fighters[1], MOVES.heavy, match.fighters[0], false);
-    match.combat.banner = 'CLEAVER COUNTER'; match.combat.comboCount = 2;
-    match.combat.note('SOL · 148px PUNISH'); match.combat.particles.forEach((p) => { p.life = 22; });
-  } else if (name === 'guard') {
-    match.fighters[0].x = 552; match.fighters[1].x = 642;
-    match.fighters[0].attack = { id: 'jab', frame: 6, connected: true }; match.fighters[0].state = 'attack';
-    match.fighters[1].guarding = true; match.fighters[1].state = 'guard';
-    match.fighters[0].hp = 88; match.timeFrames = 7 * 60;
-    match.combat.onBlock(match.fighters[1], MOVES.jab, match.fighters[0]);
-    match.combat.banner = 'GUARD READ'; match.combat.note('NYX · GUARD + BLADE = PARRY');
-  } else if (name === 'burst') {
-    match.fighters[0].x = 516; match.fighters[1].x = 764;
-    match.fighters[0].hp = 62; match.fighters[1].hp = 38;
-    match.fighters[0].meter = 0; match.fighters[1].meter = 86;
-    match.fighters[0].attack = { id: 'rush', frame: 18, connected: true }; match.fighters[0].state = 'attack';
-    match.fighters[1].state = 'hit'; match.fighters[1].stun = 24; match.fighters[1].flash = 6;
-    match.combat.onHit(match.fighters[1], MOVES.rush, match.fighters[0], false);
-    match.combat.banner = 'RIFT BREAK!'; match.combat.note('SOL · 100 FLUX · RIFT ARMOR');
-    match.combat.particles.forEach((p) => { p.life = 25; });
+    a.attack = { id: 'crush', frame: 14, connected: true };
+    a.state = 'attack';
+    b.state = 'hit'; b.stun = 18; b.flash = 5;
+    b.vx = 5;
+    match.combat.burst(b.x, 500, '#f4bd69', 30, 8);
+    match.combat.setBanner('CRUSH · 17 DAMAGE', '#ff7a59', 80);
+    match.combat.note('LARK FINDS THE GAP · HEAVY STRIKE LANDS');
+    match.combat.shake = 5;
+    match.combat.combo = 2;
+    match.timeFrames = 24 * 60;
+  } else if (name === 'parry') {
+    a.x = 560; b.x = 676;
+    a.attack = { id: 'snap', frame: 7, connected: true };
+    a.state = 'hit'; a.stun = 20; a.vx = -6;
+    b.state = 'guard'; b.guarding = true; b.guardLow = false; b.guardFrames = 2;
+    b.parryFlash = 18;
+    match.combat.burst(618, 486, '#69d3de', 26, 7);
+    match.combat.setBanner('PARRY!', '#69d3de', 80);
+    match.combat.note('ANVIL TURNED THE STRIKE · +20 METEOR');
+    match.timeFrames = 18 * 60;
+  } else if (name === 'ember') {
+    a.x = 380; b.x = 892;
+    a.hp = 62; b.hp = 46;
+    a.meter = 12; b.meter = 74;
+    a.attack = { id: 'ember', frame: 13, connected: true };
+    a.state = 'attack';
+    match.combat.projectiles.push({
+      x: 630, y: 494, vx: 11, owner: a, life: 70, color: '#ff7a59',
+    });
+    match.combat.burst(630, 494, '#ff7a59', 16, 5);
+    match.combat.setBanner('EMBER · 35 METEOR', '#ff7a59', 80);
+    match.combat.note('CROSSING FLAME · CLOSES THE DISTANCE');
+    match.timeFrames = 31 * 60;
   } else if (name === 'victory') {
-    match.scene = 'matchEnd'; match.winner = match.fighters[0];
-    match.fighters[0].hp = 17; match.fighters[1].hp = 0;
-    match.fighters[0].roundsWon = 2; match.fighters[1].roundsWon = 0;
-    match.fighters[1].state = 'ko'; match.fighters[1].y = VIEW.ground + 12;
-    match.biggestHit = 29; match.timeFrames = 21 * 60; match.combat.banner = 'K.O.';
-    match.combat.burst(match.fighters[1].x, VIEW.ground - 80, '#ffc96b', 36, 8);
+    a.hp = 23; b.hp = 0;
+    a.meter = 48; b.meter = 20;
+    a.roundsWon = 2; b.roundsWon = 0;
+    b.state = 'ko'; b.knockdown = 120; b.y = 616;
+    a.state = 'idle';
+    match.winner = a;
+    match.roundWinner = a;
+    match.combat.biggest = 17;
+    match.combat.setBanner('K.O.', '#f4bd69', 80);
+    match.combat.burst(b.x, 500, '#f4bd69', 30, 7);
+    match.timeFrames = 9 * 60;
   }
+  // Keep the held pose and spark alive rather than advancing the simulation.
+  match.combat.banner.life = 9999;
   return true;
+}
+
+export function shotNames() {
+  return ['duel', 'parry', 'ember', 'victory'];
+}
+
+export function moveLabel(id) {
+  return MOVES[id].label;
 }

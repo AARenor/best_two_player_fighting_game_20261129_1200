@@ -1,29 +1,34 @@
-// Original cel-shaded vector fighters and impact effects. SOL is broad, angular
-// and coral; NYX is tall, teal and crescent-crowned. Everything is drawn here.
+// Original vector art for the two duellists and their effects. Everything is
+// drawn from paths and gradients in canvas, so no image asset is needed.
 
-import { COLORS, MOVES, VIEW } from './config.js';
+import { MOVES, PALETTE, VIEW } from './config.js';
 
-const OUTLINE = '#0a1020';
-const FONT = '"Arial Black", "Helvetica Neue", system-ui, sans-serif';
-
-function polygon(ctx, points, fill, stroke = OUTLINE, width = 3) {
+function shape(ctx, points, fill, stroke = '#0a0c18', width = 4) {
   ctx.beginPath();
   ctx.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
 }
 
 function limb(ctx, x1, y1, x2, y2, width, color) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = '#0a0c18';
+  ctx.lineWidth = width + 4;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = OUTLINE;
-  ctx.lineWidth = width + 5;
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.stroke();
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.stroke();
 }
 
 function glow(ctx, x, y, radius, color) {
@@ -31,234 +36,225 @@ function glow(ctx, x, y, radius, color) {
   gradient.addColorStop(0, color);
   gradient.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = gradient;
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-}
-
-function slashArc(ctx, fighter, move, progress, color) {
-  const active = fighter.activeAttackId === move.id;
-  ctx.save();
-  ctx.globalAlpha = active ? 0.5 : 0.2;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = active ? 17 : 5;
   ctx.beginPath();
-  ctx.arc(18, -83, move.reach * 0.74, -1.2 + progress * 0.5, 0.5 + progress * 1.3);
-  ctx.stroke();
-  ctx.globalAlpha = active ? 0.18 : 0.06;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(18, -83);
-  ctx.arc(18, -83, move.reach * 0.82, -1.2 + progress * 0.5, 0.5 + progress * 1.3);
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
 }
 
-export function drawFighter(ctx, fighter, time) {
-  const { def } = fighter;
-  const sol = def.id === 'sol';
-  const attack = fighter.activeAttackId;
-  const attacking = fighter.attack?.id;
-  const move = attacking ? MOVES[attacking] : null;
-  const bob = fighter.grounded && !fighter.attack ? Math.sin(fighter.animTime * 0.14) * 2 : 0;
-  const walk = fighter.state === 'walk' ? Math.sin(fighter.animTime * 0.3) * 10 : 2;
-  const attackProgress = move ? fighter.attack.frame / (move.startup + move.active + move.recovery) : 0;
-  const lean = fighter.state === 'hit' ? -0.12 : attacking === 'rush' ? 0.18 : 0;
-  const scale = sol ? 1.58 : 1.62;
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.48)';
-  ctx.beginPath(); ctx.ellipse(fighter.x, VIEW.ground + 10, sol ? 57 : 43, 12, 0, 0, Math.PI * 2); ctx.fill();
-  if (fighter.meter >= 100 && fighter.alive) {
-    glow(ctx, fighter.x, fighter.y - 90, 94, sol ? 'rgba(255,155,95,0.18)' : 'rgba(102,224,204,0.18)');
+function poseOf(fighter) {
+  const state = fighter.state;
+  const phase = fighter.anim;
+  if (state === 'ko') return { lean: -1.15, crouch: 20, arm: 0.2, leg: 0.6 };
+  if (state === 'hit') return { lean: -0.28, crouch: 6, arm: -0.6, leg: 0.25 };
+  if (state === 'guard') return { lean: 0.08, crouch: 14, arm: 0.95, leg: 0.1 };
+  if (state === 'block') return { lean: -0.12, crouch: 10, arm: 1.05, leg: 0.1 };
+  if (state === 'jump') return { lean: 0.05, crouch: -6, arm: 0.45, leg: 0.8 };
+  if (state === 'walk') {
+    const swing = Math.sin(phase * 0.22) * 0.5;
+    return { lean: 0.07, crouch: 0, arm: -swing, leg: swing };
   }
-  ctx.restore();
-
-  ctx.save();
-  ctx.translate(fighter.x, fighter.y + bob);
-  ctx.scale(fighter.facing * scale, scale);
-  ctx.rotate(lean + (fighter.state === 'ko' ? -0.92 : 0));
-
-  // NYX's split streamers are a readable rear silhouette in every pose.
-  if (!sol) {
-    const sway = Math.sin(fighter.animTime * 0.09) * 7;
-    polygon(ctx, [[-12,-112],[-34,-94],[-53-sway,-48],[-37,-55],[-27,-35],[-12,-68]], '#347781', OUTLINE, 3);
-    polygon(ctx, [[-8,-103],[-31,-82],[-38-sway,-20],[-24,-31],[-15,-65]], def.main, OUTLINE, 2);
+  if (state === 'attack') {
+    const move = MOVES[fighter.attack.id];
+    const progress = Math.min(1, fighter.attack.frame / Math.max(1, move.startup));
+    const striking = fighter.attack.frame >= move.startup - 2
+      && fighter.attack.frame < move.startup + move.active + 3;
+    return {
+      lean: striking ? 0.24 : -0.16 * progress,
+      crouch: move.low ? 26 : 0,
+      arm: striking ? 1.35 : -0.55 * progress,
+      leg: move.low ? 0.85 : striking ? -0.3 : 0.1,
+      move,
+      striking,
+    };
   }
-
-  limb(ctx, -7, -51, -17 - walk, -5, sol ? 15 : 12, sol ? '#92374a' : '#285a70');
-  limb(ctx, 8, -51, 18 + walk, -5, sol ? 15 : 12, sol ? '#bc4853' : '#347b82');
-  polygon(ctx, [[-24-walk,-9],[-8-walk,-9],[-4,-2],[-28,-2]], def.dark, OUTLINE, 3);
-  polygon(ctx, [[8+walk,-9],[27+walk,-9],[31,-2],[5,-2]], def.dark, OUTLINE, 3);
-
-  if (sol) {
-    // Wide solar pauldrons and a blunt armoured torso.
-    polygon(ctx, [[-17,-111],[18,-111],[31,-69],[18,-43],[-20,-47],[-31,-75]], def.dark, OUTLINE, 4);
-    polygon(ctx, [[-10,-107],[15,-104],[21,-64],[7,-47],[-12,-61]], def.main, OUTLINE, 3);
-    polygon(ctx, [[-17,-111],[-45,-101],[-53,-82],[-27,-82],[-8,-97]], '#ff9771', OUTLINE, 4);
-    polygon(ctx, [[12,-110],[39,-106],[53,-86],[28,-80],[7,-96]], '#d44d58', OUTLINE, 4);
-    polygon(ctx, [[-18,-96],[-45,-76],[-39,-25],[-13,-43],[-4,-67]], '#9e3147', OUTLINE, 3);
-    polygon(ctx, [[-18,-99],[-39,-77],[-34,-38],[-21,-44]], '#d45358', null);
-    polygon(ctx, [[-10,-115],[1,-133],[18,-117],[12,-104]], def.light, OUTLINE, 3);
-    polygon(ctx, [[-2,-132],[17,-124],[8,-111],[-7,-119]], '#fff0c9', OUTLINE, 2);
-  } else {
-    // Narrow dusk armour, long head fins and a crescent diadem.
-    polygon(ctx, [[-15,-113],[15,-113],[24,-70],[13,-43],[-16,-46],[-25,-73]], def.dark, OUTLINE, 4);
-    polygon(ctx, [[-9,-108],[10,-104],[14,-64],[3,-46],[-12,-64]], '#3c9c94', OUTLINE, 3);
-    polygon(ctx, [[-13,-110],[-30,-94],[-22,-63],[-8,-79]], '#275e74', OUTLINE, 3);
-    polygon(ctx, [[-13,-113],[-25,-145],[-8,-132],[2,-145],[14,-119]], def.main, OUTLINE, 3);
-    polygon(ctx, [[-18,-126],[-33,-151],[-12,-145]], def.light, OUTLINE, 2);
-    polygon(ctx, [[6,-132],[27,-151],[22,-126]], def.light, OUTLINE, 2);
-    polygon(ctx, [[-4,-125],[11,-125],[16,-110],[-8,-108]], '#163549', OUTLINE, 2);
-  }
-
-  // Bright visor survives contact-sheet downscaling.
-  ctx.fillStyle = '#111a2d';
-  ctx.beginPath(); ctx.ellipse(3, -112, sol ? 13 : 11, sol ? 10 : 14, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = def.light; ctx.fillRect(1, -115, sol ? 17 : 15, 4);
-  ctx.fillStyle = def.main; ctx.fillRect(-11, -105, 7, 4);
-
-  const pose = fighter.guarding ? 'guard' : attacking ?? 'idle';
-  if (pose === 'jab') {
-    slashArc(ctx, fighter, move, attackProgress, move.tint);
-    limb(ctx, 16, -91, 72, -83, sol ? 9 : 7, def.light);
-    polygon(ctx, [[70,-89],[91,-84],[99,-78],[74,-77]], def.light, OUTLINE, 2);
-  } else if (pose === 'heavy' || pose === 'air') {
-    slashArc(ctx, fighter, move, attackProgress, move.tint);
-    limb(ctx, 15, -94, 49, -113, sol ? 10 : 8, def.light);
-    ctx.save();
-    ctx.translate(48, -112);
-    ctx.rotate(-1.1 + attackProgress * 2.1);
-    if (sol) polygon(ctx, [[0,-8],[37,-15],[80,-6],[86,7],[39,13],[0,8]], '#ffdda6', OUTLINE, 4);
-    else polygon(ctx, [[0,-6],[31,-12],[67,-3],[73,8],[30,11],[0,6]], def.light, OUTLINE, 3);
-    ctx.restore();
-  } else if (pose === 'rush') {
-    slashArc(ctx, fighter, move, attackProgress, move.tint);
-    for (let i = 0; i < 4; i++) {
-      ctx.strokeStyle = `rgba(216,184,255,${0.6 - i * 0.12})`;
-      ctx.lineWidth = 7 - i;
-      ctx.beginPath(); ctx.moveTo(-84 - i * 19, -34 - i * 17); ctx.lineTo(-20, -57 - i * 10); ctx.stroke();
-    }
-    limb(ctx, 16, -93, 87, -79, 10, def.light);
-    glow(ctx, 94, -79, 38, 'rgba(216,184,255,0.8)');
-    polygon(ctx, [[80,-94],[112,-81],[96,-61],[73,-69]], move.tint, '#fff5df', 3);
-  } else if (pose === 'counter') {
-    limb(ctx, 14, -92, 63, -78, 8, def.light);
-    glow(ctx, 68, -78, 26, 'rgba(198,255,240,0.5)');
-  } else if (pose === 'guard') {
-    limb(ctx, 12, -91, 39, -98, 8, def.light);
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    const shield = ctx.createLinearGradient(25, -124, 70, -30);
-    shield.addColorStop(0, '#d8fff5'); shield.addColorStop(0.5, '#64dfd1'); shield.addColorStop(1, '#397f9a');
-    polygon(ctx, [[27,-126],[59,-110],[70,-78],[49,-39],[28,-58],[22,-94]], shield, '#c6fff0', 3);
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(30,-117); ctx.lineTo(52,-100); ctx.lineTo(58,-77); ctx.lineTo(45,-48); ctx.stroke();
-    ctx.restore();
-  } else {
-    limb(ctx, 14, -92, sol ? 37 : 30, -62, sol ? 9 : 7, def.light);
-    limb(ctx, -10, -92, -24, -61, 8, def.main);
-    ctx.save();
-    ctx.translate(sol ? 29 : 24, -56);
-    ctx.rotate(sol ? -0.42 : -0.18);
-    if (sol) {
-      ctx.strokeStyle = '#ffe2ad'; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(4, -65); ctx.stroke();
-      polygon(ctx, [[4,-65],[24,-81],[42,-67],[32,-46],[7,-48]], def.light, OUTLINE, 3);
-    } else {
-      ctx.strokeStyle = '#9de8db'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -128); ctx.stroke();
-      ctx.strokeStyle = def.light; ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.arc(0, -129, 23, -1.3, 1.5); ctx.stroke();
-      polygon(ctx, [[-2,-127],[-17,-147],[-25,-128],[-8,-119]], def.light, OUTLINE, 2);
-    }
-    ctx.restore();
-  }
-
-  if (fighter.flash > 0) {
-    ctx.globalAlpha = fighter.flash / 7;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(0, -79, sol ? 37 : 28, 65, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-
-  // State badge stays attached to the fighter, making startup/recovery readable.
-  if (fighter.attack && fighter.alive) {
-    const f = fighter.attack.frame;
-    const active = f >= move.startup && f < move.startup + move.active;
-    const phase = f < move.startup ? `STARTUP ${f + 1}/${move.startup}` : active ? 'ACTIVE HITBOX' : `RECOVERY ${f - move.startup - move.active + 1}/${move.recovery}`;
-    ctx.save();
-    ctx.font = `700 12px ${FONT}`;
-    ctx.textAlign = 'center';
-    const w = ctx.measureText(phase).width + 22;
-    ctx.fillStyle = active ? move.tint : 'rgba(8,13,28,0.88)';
-    ctx.fillRect(fighter.x - w / 2, fighter.y - 246, w, 23);
-    ctx.fillStyle = active ? OUTLINE : move.tint;
-    ctx.fillText(phase, fighter.x, fighter.y - 230);
-    ctx.restore();
-  }
+  return { lean: Math.sin(phase * 0.07) * 0.015, crouch: 0, arm: 0.05, leg: 0 };
 }
 
-// The game itself shows the selected move's exact reach and frame economy.
-export function drawReachMarker(ctx, fighter) {
-  const id = fighter.activeAttackId || fighter.attack?.id;
-  if (!id) return;
-  const move = MOVES[id];
-  const y = VIEW.ground + 25;
-  const end = fighter.x + fighter.facing * move.reach;
-  const middle = (fighter.x + end) / 2;
+function drawLark(ctx, fighter, pose) {
+  const c = fighter.info.color;
+  const a = fighter.info.accent;
+  const hop = fighter.grounded ? Math.sin(fighter.anim * 0.09) * 1.5 : 0;
   ctx.save();
-  ctx.strokeStyle = move.tint;
+  ctx.translate(0, -pose.crouch + hop);
+  ctx.rotate(pose.lean);
+
+  // Trailing ribbon: motion and attack both throw it behind the dancer.
+  const ribbon = Math.max(-34, Math.min(38, fighter.vx * 5 + (pose.striking ? 30 : 0)));
+  shape(ctx, [[-12, -150], [-54 - ribbon, -158 + Math.sin(fighter.anim * 0.1) * 8],
+    [-46 - ribbon, -139], [-8, -131]], a, null);
+  shape(ctx, [[-8, -136], [-40 - ribbon * 0.6, -122], [-32 - ribbon * 0.5, -108], [2, -122]], c, null);
+
+  // Back leg, front leg and light greaves.
+  limb(ctx, -6, -78, -12 + pose.leg * 22, -32, 12, '#4b2c39');
+  limb(ctx, -12 + pose.leg * 22, -32, -16 + pose.leg * 30, -3, 10, '#2b1b2a');
+  limb(ctx, 8, -78, 14 - pose.leg * 18, -34, 13, '#633b43');
+  limb(ctx, 14 - pose.leg * 18, -34, 20 - pose.leg * 20, -3, 10, '#2b1b2a');
+
+  // Slim torso with crossing chest strap.
+  shape(ctx, [[-20, -148], [18, -151], [24, -92], [10, -72], [-16, -76], [-24, -104]], c);
+  shape(ctx, [[-19, -140], [16, -132], [18, -121], [-18, -128]], '#ffd7a1', null);
+  ctx.strokeStyle = PALETTE.ink;
   ctx.lineWidth = 3;
-  ctx.globalAlpha = 0.9;
-  ctx.beginPath(); ctx.moveTo(fighter.x, y); ctx.lineTo(end, y); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(end - fighter.facing * 9, y - 6); ctx.lineTo(end, y); ctx.lineTo(end - fighter.facing * 9, y + 6); ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.font = `700 13px ${FONT}`;
-  ctx.textAlign = 'center';
-  const text = `${move.short} · ${move.reach}px · ${move.startup}f START / ${move.recovery}f REC`;
-  const w = ctx.measureText(text).width + 20;
-  ctx.fillStyle = 'rgba(8,13,28,0.94)';
-  ctx.fillRect(middle - w / 2, y - 13, w, 23);
-  ctx.fillStyle = move.tint;
-  ctx.fillText(text, middle, y + 3);
+  ctx.beginPath();
+  ctx.moveTo(-18, -144); ctx.lineTo(18, -104); ctx.stroke();
+
+  // Rear arm and the forward striking arm with its hook-blade.
+  const shoulderX = 14;
+  const handX = 20 + pose.arm * 54;
+  const handY = -122 + (pose.striking ? -18 : 0) + (pose.move?.low ? 52 : 0);
+  limb(ctx, -12, -139, -25 - pose.arm * 22, -112, 10, '#dc624d');
+  limb(ctx, shoulderX, -139, handX, handY, 11, '#ff9b70');
+  ctx.save();
+  ctx.translate(handX, handY);
+  ctx.rotate(pose.striking ? -0.7 : 0.25);
+  shape(ctx, [[0, -7], [32, -13], [46, -3], [33, 6], [2, 8]], PALETTE.amber, PALETTE.ink, 3);
+  shape(ctx, [[36, -10], [59, -26], [51, -3], [60, 12], [38, 4]], '#ffe1a9', PALETTE.ink, 2);
+  ctx.restore();
+
+  // Bird mask: long beak, one bright eye, short crest.
+  shape(ctx, [[-4, -184], [22, -188], [30, -172], [13, -157], [-10, -162]], '#f6e8cf');
+  shape(ctx, [[24, -177], [56, -170], [27, -164]], PALETTE.amber, PALETTE.ink, 3);
+  shape(ctx, [[-4, -185], [4, -207], [11, -185]], '#e05b4c', PALETTE.ink, 3);
+  glow(ctx, 17, -174, 9, '#ffd28a');
+  ctx.fillStyle = PALETTE.ink;
+  ctx.beginPath(); ctx.arc(17, -174, 3.2, 0, 7); ctx.fill();
   ctx.restore();
 }
 
-export function drawCombatEffects(ctx, combat) {
-  if (combat.impact?.life > 0) {
-    const hit = combat.impact;
-    const strength = hit.life / 14;
+function drawAnvil(ctx, fighter, pose) {
+  const c = fighter.info.color;
+  const a = fighter.info.accent;
+  const hop = fighter.grounded ? Math.sin(fighter.anim * 0.07) * 1 : 0;
+  ctx.save();
+  ctx.translate(0, -pose.crouch + hop);
+  ctx.rotate(pose.lean);
+
+  // Heavy legs with broad plates.
+  limb(ctx, -22, -92, -28 + pose.leg * 16, -34, 22, '#37515d');
+  limb(ctx, -28 + pose.leg * 16, -34, -32 + pose.leg * 20, -2, 20, '#1d3540');
+  limb(ctx, 20, -92, 25 - pose.leg * 12, -34, 22, '#456674');
+  limb(ctx, 25 - pose.leg * 12, -34, 30 - pose.leg * 16, -2, 20, '#203d49');
+
+  // Wide armoured torso and belt of chain links.
+  shape(ctx, [[-52, -176], [50, -176], [62, -104], [42, -84], [-44, -84], [-64, -108]], c);
+  shape(ctx, [[-48, -166], [46, -166], [50, -138], [-50, -138]], '#7d99a5', PALETTE.ink, 3);
+  ctx.strokeStyle = PALETTE.ink;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, -166); ctx.lineTo(0, -90); ctx.stroke();
+  shape(ctx, [[-48, -102], [48, -102], [45, -88], [-45, -88]], '#b58b52', PALETTE.ink, 3);
+  for (let i = -3; i <= 3; i += 1) {
+    ctx.beginPath();
+    ctx.arc(i * 13, -95, 2.6, 0, 7);
+    ctx.fillStyle = '#e5bd7a'; ctx.fill();
+  }
+
+  // Shoulder plates and the enormous gauntlet that lands Crush.
+  shape(ctx, [[-66, -180], [-32, -190], [-22, -156], [-58, -146]], a, PALETTE.ink, 4);
+  shape(ctx, [[30, -190], [66, -178], [60, -146], [24, -156]], '#b7d4d9', PALETTE.ink, 4);
+  const handX = 42 + pose.arm * 52;
+  const handY = -143 + (pose.striking ? -12 : 0) + (pose.move?.low ? 46 : 0);
+  limb(ctx, 42, -154, handX, handY, 20, '#5b8792');
+  ctx.save();
+  ctx.translate(handX, handY);
+  ctx.rotate(pose.striking ? 0.45 : -0.1);
+  shape(ctx, [[-16, -24], [22, -28], [38, -6], [24, 24], [-18, 20]], '#88b6c0', PALETTE.ink, 4);
+  shape(ctx, [[20, -20], [46, -12], [46, 12], [20, 18]], '#d8ecee', PALETTE.ink, 3);
+  ctx.restore();
+  limb(ctx, -42, -156, -58 - pose.arm * 18, -116, 16, '#4d7480');
+
+  // Squared helm, one slit of light.
+  shape(ctx, [[-34, -218], [34, -218], [42, -186], [24, -172], [-24, -172], [-42, -186]], '#84a6b0');
+  shape(ctx, [[-30, -203], [30, -203], [30, -190], [-30, -190]], PALETTE.ink, null);
+  glow(ctx, 12, -196, 16, '#8de7f1');
+  ctx.fillStyle = '#c9fbff';
+  ctx.fillRect(4, -199, 18, 5);
+  shape(ctx, [[-6, -218], [6, -218], [10, -238], [-10, -238]], '#b58b52', PALETTE.ink, 3);
+  ctx.restore();
+}
+
+export function drawFighter(ctx, fighter) {
+  const pose = poseOf(fighter);
+  const hurt = fighter.flash > 0 && fighter.flash % 2 === 0;
+  ctx.save();
+  ctx.translate(fighter.x, fighter.y);
+  ctx.scale(fighter.facing, 1);
+
+  // Ground shadow and a soft rim light keep the silhouette separate.
+  ctx.fillStyle = 'rgba(4,6,14,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, -2, fighter.index === 0 ? 42 : 52, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (fighter.parryFlash > 0) glow(ctx, 0, -110, 100, 'rgba(105,211,222,0.45)');
+  if (pose.striking) glow(ctx, 54, -120, 70, `${fighter.info.color}55`);
+
+  ctx.globalAlpha = hurt ? 0.65 : 1;
+  if (fighter.index === 0) drawLark(ctx, fighter, pose);
+  else drawAnvil(ctx, fighter, pose);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// A ground ruler that makes each attack's reach explicit during play.
+export function drawReachRuler(ctx, fighter, move, alpha = 1) {
+  if (!move) return;
+  const origin = fighter.x + fighter.facing * 28;
+  const end = fighter.x + fighter.facing * move.reach;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = move.projectile ? PALETTE.teal : PALETTE.amber;
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([9, 7]);
+  ctx.beginPath();
+  ctx.moveTo(origin, VIEW.ground + 10);
+  ctx.lineTo(end, VIEW.ground + 10);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (let i = 0; i <= 4; i += 1) {
+    const x = origin + ((end - origin) * i) / 4;
+    ctx.fillRect(x - 1, VIEW.ground + 5, 2, 10);
+  }
+  ctx.font = 'bold 15px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${move.label} ${move.reach}px`, (origin + end) / 2, VIEW.ground + 39);
+  ctx.restore();
+}
+
+export function drawProjectiles(ctx, projectiles) {
+  for (const shot of projectiles) {
+    glow(ctx, shot.x, shot.y, 48, shot.color);
     ctx.save();
-    ctx.translate(hit.x, hit.y);
-    glow(ctx, 0, 0, 105 * hit.size, hit.color + '88');
-    ctx.globalAlpha = strength;
-    ctx.strokeStyle = hit.color;
-    ctx.lineWidth = 8 * hit.size;
-    for (let i = 0; i < 12; i++) {
-      const angle = i * Math.PI / 6 + 0.13;
-      ctx.beginPath(); ctx.moveTo(Math.cos(angle) * 14, Math.sin(angle) * 14);
-      ctx.lineTo(Math.cos(angle) * 64 * hit.size, Math.sin(angle) * 64 * hit.size); ctx.stroke();
-    }
-    polygon(ctx, [[0,-25],[12,-9],[27,0],[12,10],[0,27],[-10,10],[-27,0],[-10,-10]], '#fff8e6', null);
+    ctx.translate(shot.x, shot.y);
+    ctx.scale(Math.sign(shot.vx), 1);
+    shape(ctx, [[-30, -8], [-8, -22], [24, -12], [38, 0], [20, 14], [-12, 20]], shot.color, PALETTE.ink, 3);
+    shape(ctx, [[-4, -7], [18, -5], [26, 0], [14, 6], [-6, 6]], '#fff1c9', null);
     ctx.restore();
   }
-  for (const ring of combat.rings) {
-    ctx.globalAlpha = Math.min(1, ring.life / 18);
-    ctx.strokeStyle = ring.color;
-    ctx.lineWidth = ring.width || 5;
-    ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2); ctx.stroke();
-  }
-  for (const p of combat.particles) {
-    ctx.globalAlpha = Math.min(1, p.life / 12);
-    ctx.strokeStyle = p.color;
-    ctx.lineWidth = p.width + 2;
-    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 3, p.y - p.vy * 3); ctx.stroke();
-  }
-  for (const label of combat.labels) {
-    ctx.globalAlpha = Math.min(1, label.life / 20);
-    ctx.font = `900 ${label.size}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 6; ctx.strokeStyle = OUTLINE; ctx.strokeText(label.text, label.x, label.y);
-    ctx.fillStyle = label.color; ctx.fillText(label.text, label.x, label.y);
+}
+
+export function drawParticles(ctx, particles) {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.min(1, p.life / 10);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
   }
   ctx.globalAlpha = 1;
+}
+
+export function drawImpactStar(ctx, x, y, color, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i * Math.PI) / 4;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle) * 10 * scale, Math.sin(angle) * 10 * scale);
+    ctx.lineTo(Math.cos(angle) * 32 * scale, Math.sin(angle) * 32 * scale);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fff6e5';
+  ctx.beginPath(); ctx.arc(0, 0, 9 * scale, 0, 7); ctx.fill();
+  ctx.restore();
 }
